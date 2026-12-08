@@ -14,6 +14,25 @@ import {
   type ToolGroup,
 } from "./common.js";
 
+function assignmentFileIds(html: string | null, assignmentUrl: string): number[] {
+  const origin = new URL(assignmentUrl).origin;
+  const ids = new Set<number>();
+  for (const anchor of (html ?? "").matchAll(/<a\b[^>]*>/gi)) {
+    for (const [, href] of anchor[0].matchAll(/\s(?:href|data-api-endpoint)=["']([^"']+)["']/gi)) {
+      if (!href) continue;
+      try {
+        const url = new URL(href, origin);
+        if (url.origin !== origin) continue;
+        const match = url.pathname.match(/^\/(?:api\/v1\/)?(?:courses\/\d+\/)?files\/(\d+)(?:\/(?:download|preview))?\/?$/);
+        if (match) ids.add(Number(match[1]));
+      } catch {
+        // Ignore malformed links without losing the assignment.
+      }
+    }
+  }
+  return [...ids];
+}
+
 export const assignmentTools: ToolGroup = (server, canvas) => {
   registerReadOnlyTool(
     server,
@@ -73,6 +92,7 @@ export const assignmentTools: ToolGroup = (server, canvas) => {
         allowed_attempts: count,
         grading_type: text,
         html_url: text,
+        file_ids: z.array(id),
         rubric: z.array(rubricCriterionSchema).nullish(),
         rubric_settings: z
           .object({
@@ -125,6 +145,7 @@ export const assignmentTools: ToolGroup = (server, canvas) => {
         allowed_attempts: assignment.allowed_attempts,
         grading_type: assignment.grading_type,
         html_url: assignment.html_url,
+        file_ids: assignmentFileIds(assignment.description, assignment.html_url),
         rubric:
           assignment.rubric?.map((criterion) => ({
             ...criterion,
