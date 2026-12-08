@@ -1,3 +1,4 @@
+import { CanvasError } from "../canvas.js";
 import {
   count,
   courseInput,
@@ -34,6 +35,48 @@ function mapFile(f: CanvasFile) {
 }
 
 export const fileTools: ToolGroup = (server, canvas) => {
+  server.registerTool(
+    "download_course_file",
+    {
+      title: "Download Course File",
+      description: "Download one authorized course file by ID as an embedded file, up to 1 MiB",
+      inputSchema: {
+        ...courseInput,
+        file_id: z.string().regex(/^\d+$/, "file_id must be numeric").describe("The Canvas file ID"),
+      },
+      annotations: {
+        title: "Download Course File",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ course_id, file_id }) => {
+      try {
+        const { filename, mimeType, bytes } = await canvas.downloadCourseFile(course_id, file_id);
+        return {
+          content: [{
+            type: "resource",
+            resource: {
+              uri: `canvas://courses/${course_id}/files/${file_id}/${encodeURIComponent(filename)}`,
+              mimeType,
+              blob: bytes.toString("base64"),
+            },
+          }],
+        };
+      } catch (error) {
+        return {
+          content: [{
+            type: "text",
+            text: error instanceof CanvasError ? error.message : "Canvas file download failed.",
+          }],
+          isError: true,
+        };
+      }
+    },
+  );
+
   registerReadOnlyTool(
     server,
     "list_files",
